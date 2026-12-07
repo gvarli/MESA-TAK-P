@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="Offline çalışabilen, mobil öncelikli mesai, fazla mesai, hafta sonu mesaisi ve erken çıkış takip uygulaması.">
+  <title>Mesai ve Erken Çıkış Takip</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Ccircle cx='32' cy='32' r='19' fill='none' stroke='%23ffffff' stroke-width='4.5'/%3E%3Cpath d='M32 20v13l9 5.5' fill='none' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell no-print">
+    <!-- Üst Uygulama Çubuğu -->
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polyline points="12 7 12 12 15.5 14"></polyline>
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">Mesai Takip</h1>
+            <p class="brand-subtitle">
+              <span class="status-dot" id="storage-dot" aria-hidden="true"></span>
+              <span id="offline-badge">Yerel Hafıza Aktif</span>
+            </p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="btn-backup-open" class="btn btn-ghost btn-icon-label" aria-label="Veri Yedekleme ve Dışa Aktarım" title="Yedekle / CSV">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span class="hide-xs">Yedek</span>
+          </button>
+          <button type="button" id="btn-pdf-export" class="btn btn-primary btn-icon-label" aria-label="PDF Raporu İndir">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="16" y1="13" x2="8" y2="13"></line>
+              <line x1="16" y1="17" x2="8" y2="17"></line>
+            </svg>
+            <span>PDF Rapor</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Dönem / Yıl & Ay Seçici -->
+      <section class="period-bar" aria-label="Dönem Filtresi">
+        <div class="period-pills" role="group" aria-label="Dönem modu">
+          <button type="button" id="btn-mode-month" class="pill-btn active">Seçili Ay</button>
+          <button type="button" id="btn-mode-year" class="pill-btn">Seçili Yıl</button>
+          <button type="button" id="btn-mode-all" class="pill-btn">Tüm Zamanlar</button>
+        </div>
+        <div class="month-nav" id="month-nav-group">
+          <button type="button" id="btn-prev-period" class="btn-circle" aria-label="Önceki Dönem">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <div class="period-selectors">
+            <select id="select-year" class="period-select" aria-label="Yıl seçin"></select>
+            <select id="select-month" class="period-select" aria-label="Ay seçin"></select>
+            <span id="all-time-label" class="all-time-label hidden">Tüm Yıllar ve Aylar</span>
+          </div>
+          <button type="button" id="btn-next-period" class="btn-circle" aria-label="Sonraki Dönem">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- 4 Ana Özet Kartı (Yalnızca Fazla Mesai ve Eksik Süre) -->
+      <section class="kpi-section" aria-label="Özet İstatistikler">
+        <div class="kpi-grid">
+          <article class="kpi-card kpi-total-ot">
+            <div class="kpi-top">
+              <span class="kpi-label">Toplam Fazla Mesai</span>
+              <span class="kpi-badge-icon" aria-hidden="true">⚡</span>
+            </div>
+            <div class="kpi-value" id="kpi-total-ot-hm">00s 00dk</div>
+            <div class="kpi-sub" id="kpi-total-ot-dec">0,00 saat • 0 kayıt</div>
+          </article>
+
+          <article class="kpi-card kpi-missing">
+            <div class="kpi-top">
+              <span class="kpi-label">Toplam Eksik Süre</span>
+              <span class="kpi-badge-icon" aria-hidden="true">⚠️</span>
+            </div>
+            <div class="kpi-value" id="kpi-missing-hm">00s 00dk</div>
+            <div class="kpi-sub" id="kpi-missing-dec">0,00 saat (Erken Çıkış)</div>
+          </article>
+
+          <article class="kpi-card kpi-weekday-ot">
+            <div class="kpi-top">
+              <span class="kpi-label">Hafta İçi Fazla Mesai</span>
+              <span class="kpi-badge-icon" aria-hidden="true">📈</span>
+            </div>
+            <div class="kpi-value" id="kpi-weekday-ot-hm">00s 00dk</div>
+            <div class="kpi-sub" id="kpi-weekday-ot-dec">0,00 saat (9s üstü)</div>
+          </article>
+
+          <article class="kpi-card kpi-weekend-ot">
+            <div class="kpi-top">
+              <span class="kpi-label">Hafta Sonu Mesaisi</span>
+              <span class="kpi-badge-icon" aria-hidden="true">🗓️</span>
+            </div>
+            <div class="kpi-value" id="kpi-weekend-ot-hm">00s 00dk</div>
+            <div class="kpi-sub" id="kpi-weekend-ot-dec">0,00 saat (1'e 1)</div>
+          </article>
+        </div>
+
+        <div class="net-balance-bar" id="net-balance-bar">
+          <div class="balance-info">
+            <span class="balance-title">Net Mesai Dengesi</span>
+            <span class="balance-hint">(Toplam Fazla Mesai − Toplam Eksik Süre)</span>
+          </div>
+          <div class="balance-value" id="kpi-balance-text">00s 00dk (0,00 sa)</div>
+        </div>
+
+        <div class="leave-summary-bar" id="leave-summary-bar">
+          <div class="leave-summary-top">
+            <div class="leave-summary-title-wrap">
+              <span class="leave-summary-title" id="top-leave-title">🌴 2026 Yıllık İzin Durumu</span>
+              <span class="leave-summary-sub" id="top-leave-sub">Toplam: 0 gün • Kullanılan: 0 gün</span>
+            </div>
+            <div class="leave-summary-right">
+              <span class="leave-remaining-pill" id="top-leave-remaining">0 gün kaldı</span>
+              <a href="#leave-section" class="btn btn-outline btn-sm">İzin Yönet</a>
+            </div>
+          </div>
+          <div class="leave-progress-track" aria-hidden="true">
+            <div class="leave-progress-fill" id="top-leave-progress" style="width:0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Hızlı Kayıt Ekleme / Düzenleme Formu -->
+      <section class="card form-card" id="form-section" aria-labelledby="form-heading">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="form-heading">Hızlı Mesai / Çıkış Kaydı</h2>
+            <p class="card-desc">Standart vardiya 08:00–18:00 • Öğle molası 12:30–13:30 (60 dk)</p>
+          </div>
+          <button type="button" id="btn-fill-standard" class="btn btn-outline btn-sm">08:00–18:00</button>
+        </div>
+
+        <form id="entry-form" novalidate>
+          <input type="hidden" id="editing-id" value="">
+
+          <div class="edit-banner hidden" id="edit-banner">
+            <span>✏️ Seçili kaydı düzenliyorsunuz</span>
+            <button type="button" id="btn-cancel-edit" class="btn-link">Vazgeç</button>
+          </div>
+
+          <!-- Tarih ve Gün Göstergesi -->
+          <div class="form-group">
+            <div class="label-row">
+              <label for="input-date" class="form-label">Tarih</label>
+              <span class="day-badge" id="day-type-badge">Pazartesi • Hafta İçi</span>
+            </div>
+            <input type="date" id="input-date" class="form-control" required>
+          </div>
+
+          <!-- Giriş ve Çıkış Saatleri -->
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="input-entry-time" class="form-label">Giriş Saati</label>
+              <input type="time" id="input-entry-time" class="form-control" value="08:00" required>
+            </div>
+            <div class="form-group">
+              <label for="input-exit-time" class="form-label" id="label-exit-time">Çıkış Saati</label>
+              <input type="time" id="input-exit-time" class="form-control" value="18:00" required>
+              <small class="field-hint hidden" id="exit-locked-hint">Dönüş yok: son çıkış erken çıkış saati sayılır</small>
+            </div>
+          </div>
+
+          <!-- Erken Çıkış / Ara Çıkış Anahtarı -->
+          <div class="early-leave-box">
+            <label class="switch-row" for="input-has-early-leave">
+              <span class="switch-text">
+                <strong>Erken Çıkış / Ara Çıkış Var</strong>
+                <small>Gün içi ayrılma veya mesai bitmeden çıkış</small>
+              </span>
+              <span class="switch-control">
+                <input type="checkbox" id="input-has-early-leave">
+                <span class="switch-slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <div class="early-leave-details hidden" id="early-leave-details">
+              <div class="form-group">
+                <label class="form-label">Dönüş Durumu</label>
+                <div class="segmented-control" role="radiogroup" aria-label="Dönüş Durumu">
+                  <button type="button" class="seg-btn active" data-return="returned" id="btn-status-returned">
+                    Döndü
+                  </button>
+                  <button type="button" class="seg-btn" data-return="no-return" id="btn-status-no-return">
+                    Dönüş Yok
+                  </button>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="form-group">
+                  <label for="input-early-out-time" class="form-label">Erken Çıkış Saati</label>
+                  <input type="time" id="input-early-out-time" class="form-control" value="15:00">
+                </div>
+                <div class="form-group" id="return-time-group">
+                  <label for="input-return-time" class="form-label">Dönüş Saati</label>
+                  <input type="time" id="input-return-time" class="form-control" value="16:30">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Açıklama / Not -->
+          <div class="form-group">
+            <label for="input-note" class="form-label">Açıklama / Not <span class="optional-tag">(İsteğe bağlı)</span></label>
+            <input type="text" id="input-note" class="form-control" maxlength="120" placeholder="Örn: Doktor izni, acil bakım mesaisi...">
+            <div class="quick-notes" aria-label="Hazır notlar">
+              <button type="button" class="chip-btn" data-note="Doktor izni">Doktor izni</button>
+              <button type="button" class="chip-btn" data-note="Acil bakım mesaisi">Acil bakım</button>
+              <button type="button" class="chip-btn" data-note="Özel iş izni">Özel iş</button>
+              <button type="button" class="chip-btn" data-note="Hafta sonu mesaisi">Hafta sonu</button>
+            </div>
+          </div>
+
+          <!-- Anlık Hesaplama Önizlemesi -->
+          <div class="live-preview" id="live-preview" aria-live="polite">
+            <div class="preview-header">
+              <span class="preview-title">Anlık Mesai / Eksik Özeti</span>
+              <span class="preview-lunch" id="preview-lunch-badge">Öğle molası: 60 dk düşüldü</span>
+            </div>
+            <div class="preview-grid">
+              <div class="preview-item" id="preview-ot-box">
+                <span class="p-label" id="preview-ot-label">Fazla Mesai</span>
+                <strong class="p-val" id="preview-ot-val">00s 00dk</strong>
+                <span class="p-sub" id="preview-ot-sub">0,00 saat</span>
+              </div>
+              <div class="preview-item" id="preview-missing-box">
+                <span class="p-label">Eksik Süre</span>
+                <strong class="p-val" id="preview-missing-val">00s 00dk</strong>
+                <span class="p-sub" id="preview-missing-sub">0,00 saat</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Hata Mesajı -->
+          <div class="form-error hidden" id="form-error" role="alert"></div>
+
+          <!-- Gönder Butonları -->
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-lg btn-block" id="btn-submit">
+              Kaydı Ekle
+            </button>
+            <button type="button" class="btn btn-outline btn-lg hidden" id="btn-cancel-edit-bottom">
+              İptal
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Grafikler Bölümü -->
+      <section class="card charts-card" aria-labelledby="charts-heading">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="charts-heading">Görsel Analiz</h2>
+            <p class="card-desc">Grafikler arasında sekme ile veya kaydırarak geçebilirsiniz</p>
+          </div>
+        </div>
+
+        <div class="chart-tabs" role="tablist" aria-label="Grafik türleri">
+          <button type="button" role="tab" aria-selected="true" class="tab-btn active" data-chart="bar" id="tab-chart-bar">
+            Dönemsel Çubuk
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-chart="doughnut" id="tab-chart-doughnut">
+            Mesai / Eksik Dağılımı
+          </button>
+        </div>
+
+        <div class="chart-subcontrols" id="bar-granularity-controls">
+          <span class="subcontrol-label">Görünüm:</span>
+          <div class="mini-pills">
+            <button type="button" class="mini-pill active" data-granularity="daily" id="btn-gran-daily">Günlük</button>
+            <button type="button" class="mini-pill" data-granularity="weekly" id="btn-gran-weekly">Haftalık</button>
+            <button type="button" class="mini-pill" data-granularity="monthly" id="btn-gran-monthly">Aylık</button>
+          </div>
+        </div>
+
+        <div class="chart-stage" id="chart-stage">
+          <div class="chart-canvas-wrap" id="chart-canvas-wrap">
+            <canvas id="main-chart" aria-label="Mesai grafiği"></canvas>
+          </div>
+          <div class="chart-empty hidden" id="chart-empty">
+            <p>Seçili dönemde henüz kayıt bulunmuyor.</p>
+            <small>İlk mesai kaydınızı eklediğinizde grafikler otomatik oluşur.</small>
+          </div>
+        </div>
+
+        <div class="chart-legend-summary" id="chart-legend-summary"></div>
+      </section>
+
+      <!-- Kayıt Listesi -->
+      <section class="card records-card" aria-labelledby="records-heading">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="records-heading">Kayıt Geçmişi <span class="count-pill" id="records-count">0</span></h2>
+            <p class="card-desc" id="records-period-desc">Seçili dönem kayıtları</p>
+          </div>
+        </div>
+
+        <div class="records-toolbar">
+          <div class="filter-chips" role="group" aria-label="Kayıt filtresi">
+            <button type="button" class="filter-chip active" data-filter="all">Tümü</button>
+            <button type="button" class="filter-chip" data-filter="overtime">Fazla Mesai</button>
+            <button type="button" class="filter-chip" data-filter="missing">Eksik Süre</button>
+            <button type="button" class="filter-chip" data-filter="weekend">Hafta Sonu</button>
+          </div>
+          <div class="search-wrap">
+            <input type="search" id="input-search" class="form-control search-input" placeholder="Not veya tarih ara (örn: doktor, 12.2026)...">
+          </div>
+        </div>
+
+        <div class="records-list" id="records-list"></div>
+      </section>
+
+      <!-- Yıllık İzin Takibi -->
+      <section class="card leave-card" id="leave-section" aria-labelledby="leave-heading">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="leave-heading">🌴 Yıllık İzin Takibi <span class="count-pill count-pill-teal" id="leave-count">0</span></h2>
+            <p class="card-desc" id="leave-period-desc">Toplam izin hakkınızı girin; eklediğiniz her izin tarihi bakiyeden düşülür.</p>
+          </div>
+        </div>
+
+        <!-- Toplam İzin Hakkı Girişi -->
+        <div class="leave-quota-box">
+          <label for="input-leave-quota" class="form-label" id="label-leave-quota">2026 Yılı Toplam İzin Hakkım (Gün)</label>
+          <div class="quota-input-row">
+            <input type="number" id="input-leave-quota" class="form-control" min="0" max="365" step="0.5" placeholder="Örn: 14">
+            <button type="button" id="btn-save-quota" class="btn btn-primary">Kaydet</button>
+          </div>
+        </div>
+
+        <!-- 3 İzin Özet Kutusu -->
+        <div class="leave-stats-grid">
+          <div class="leave-stat-box">
+            <span>Toplam Hak</span>
+            <strong id="leave-stat-quota">0 gün</strong>
+          </div>
+          <div class="leave-stat-box is-used">
+            <span>Kullanılan</span>
+            <strong id="leave-stat-used">0 gün</strong>
+            <small id="leave-stat-month-used" class="hidden"></small>
+          </div>
+          <div class="leave-stat-box is-remaining" id="leave-stat-remaining-box">
+            <span>Kalan İzin</span>
+            <strong id="leave-stat-remaining">0 gün</strong>
+          </div>
+        </div>
+
+        <!-- İzin Ekleme / Düzenleme Formu -->
+        <form id="leave-form" class="leave-form" novalidate>
+          <input type="hidden" id="editing-leave-id" value="">
+
+          <div class="edit-banner hidden" id="leave-edit-banner">
+            <span>✏️ Seçili izin kaydını düzenliyorsunuz</span>
+            <button type="button" id="btn-cancel-leave-edit" class="btn-link">Vazgeç</button>
+          </div>
+
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="leave-start-date" class="form-label">İzin Başlangıç</label>
+              <input type="date" id="leave-start-date" class="form-control" required>
+            </div>
+            <div class="form-group">
+              <label for="leave-end-date" class="form-label">İzin Bitiş</label>
+              <input type="date" id="leave-end-date" class="form-control" required>
+            </div>
+          </div>
+
+          <div class="leave-options-box">
+            <label class="switch-row" for="leave-exclude-weekends">
+              <span class="switch-text">
+                <strong>Hafta sonlarını (Cmt–Paz) sayma</strong>
+                <small>Tarih aralığındaki Cumartesi ve Pazar günleri izinden düşülmez</small>
+              </span>
+              <span class="switch-control">
+                <input type="checkbox" id="leave-exclude-weekends" checked>
+                <span class="switch-slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="switch-row leave-halfday-row" for="leave-half-day" id="leave-half-day-row">
+              <span class="switch-text">
+                <strong>Yarım Gün İzin (0,5 gün)</strong>
+                <small>Yalnızca tek günlük izinlerde yarım gün olarak düşülür</small>
+              </span>
+              <span class="switch-control">
+                <input type="checkbox" id="leave-half-day">
+                <span class="switch-slider" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label for="leave-note" class="form-label">Açıklama / Not <span class="optional-tag">(İsteğe bağlı)</span></label>
+            <input type="text" id="leave-note" class="form-control" maxlength="120" placeholder="Örn: Yaz tatili, bayram izni, memleket...">
+            <div class="quick-notes" aria-label="Hazır izin notları">
+              <button type="button" class="leave-chip-btn" data-note="Yıllık izin">Yıllık izin</button>
+              <button type="button" class="leave-chip-btn" data-note="Yaz tatili">Yaz tatili</button>
+              <button type="button" class="leave-chip-btn" data-note="Bayram izni">Bayram izni</button>
+              <button type="button" class="leave-chip-btn" data-note="Özel iş">Özel iş</button>
+            </div>
+          </div>
+
+          <div class="live-preview leave-preview-box" aria-live="polite">
+            <div class="preview-header">
+              <span class="preview-title">İzin Hesaplama Özeti</span>
+              <span class="preview-lunch" id="leave-preview-detail">1 iş günü</span>
+            </div>
+            <div class="preview-grid">
+              <div class="preview-item">
+                <span class="p-label">Düşülecek İzin</span>
+                <strong class="p-val" id="leave-preview-days">1 gün</strong>
+                <span class="p-sub" id="leave-preview-range">Tek gün</span>
+              </div>
+              <div class="preview-item" id="leave-preview-after-box">
+                <span class="p-label">Kayıt Sonrası Kalan</span>
+                <strong class="p-val" id="leave-preview-after">0 gün</strong>
+                <span class="p-sub" id="leave-preview-after-sub">Güncel bakiye</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-error hidden" id="leave-error" role="alert"></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-teal btn-lg btn-block" id="btn-leave-submit">
+              İzin Kullanımı Ekle
+            </button>
+            <button type="button" class="btn btn-outline btn-lg hidden" id="btn-leave-cancel-bottom">
+              İptal
+            </button>
+          </div>
+        </form>
+
+        <!-- Kullanılan İzin Tarihleri Listesi -->
+        <div class="leave-history-wrap">
+          <h3 class="leave-history-title">Kullanılan İzin Tarihleri</h3>
+          <div class="records-list" id="leave-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>Tüm veriler cihazınızın tarayıcı hafızasında (<code>localStorage</code>) saklanır. İnternet olmadan çalışır.</p>
+    </footer>
+  </div>
+
+  <!-- Yedekleme / Dışa Aktarım Modalı -->
+  <div class="modal-backdrop hidden no-print" id="backup-modal" role="dialog" aria-modal="true" aria-labelledby="backup-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="backup-modal-title">Veri Yönetimi &amp; Yedekleme</h3>
+        <button type="button" class="btn-close" id="btn-backup-close" aria-label="Kapat">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-intro">Verilerinizi başka bir cihaza taşımak veya Excel'de açmak için dışa aktarabilirsiniz.</p>
+
+        <div class="backup-actions">
+          <button type="button" id="btn-export-csv" class="btn btn-outline btn-lg btn-block">
+            📊 Seçili Dönemi Excel (CSV) İndir
+          </button>
+          <button type="button" id="btn-export-json" class="btn btn-outline btn-lg btn-block">
+            💾 Tüm Veriyi Yedekle (JSON)
+          </button>
+          <label class="btn btn-outline btn-lg btn-block file-upload-btn" for="input-import-json">
+            📂 Yedekten Geri Yükle (JSON)
+            <input type="file" id="input-import-json" accept="application/json,.json" class="visually-hidden-input">
+          </label>
+        </div>
+
+        <hr class="modal-divider">
+
+        <div class="danger-zone">
+          <p class="danger-title">Tehlikeli İşlemler</p>
+          <button type="button" id="btn-clear-all" class="btn btn-danger-outline btn-lg btn-block">
+            🗑️ Tüm Kayıtları Sil
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Onay Modalı -->
+  <div class="modal-backdrop hidden no-print" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-dialog">
+      <h3 id="confirm-modal-title">Emin misiniz?</h3>
+      <p id="confirm-modal-message">Bu işlem geri alınamaz.</p>
+      <div class="modal-actions">
+        <button type="button" id="btn-confirm-cancel" class="btn btn-outline btn-lg">İptal</button>
+        <button type="button" id="btn-confirm-ok" class="btn btn-danger btn-lg">Evet, Sil</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Bildirimi -->
+  <div class="toast hidden no-print" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Sadece Yazdırma / PDF Şablonu -->
+  <section id="print-report" class="print-only" aria-hidden="true"></section>
+</body>
+</html>
